@@ -1,0 +1,9 @@
+slprj/
+*.slxc
+*.asv
+*.autosave
+*.mexw64
+*.mexmaci64
+*.mexa64
+codegen/
+resources/project/*.xml.bak
