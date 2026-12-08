@@ -40,7 +40,43 @@ Parameters are loaded automatically by the model's `InitFcn` callback; no numeri
 
 ## Validation
 
-<!-- Add here the results printed by run_acceleration and the two figures from docs/ -->
+Each level is checked against an analytical reference computed independently from the same parameters before the next module is added.
+
+### Level 0 – Point mass with constant force
+
+With a constant traction force the top speed has a closed-form solution, reached when the traction force equals the sum of aerodynamic drag and rolling resistance:
+
+```
+F_drive = ½·ρ·CdA·v_max² + Crr·m·g
+```
+
+The simulated speed converges asymptotically to this value.
+
+### Level 1 – Powertrain and traction limit
+
+Standing start at full throttle (`run_acceleration.m`):
+
+| KPI | Result |
+|---|---|
+| 0–100 km/h | 4.32 s |
+| 75 m (FS Acceleration event) | 4.58 s, 103.0 km/h at the line |
+| Top speed – simulated | 132.3 km/h |
+| Top speed – analytical | 132.3 km/h |
+| Static traction limit (rear axle) | 2266 N |
+
+The analytical reference is a tractive force diagram built directly from the torque map, gear ratios and tyre grip. The simulated wheel force (red) lies on the envelope at every speed: on the traction limit in 1st and 2nd gear, then on the force curve of the engaged gear, jumping between curves at each upshift.
+
+![Tractive force diagram](docs/level1_force_diagram.png)
+
+Speed, gear and engine speed during the run. Upshifts occur at 8800 rpm; after each upshift the engine speed drops by the ratio between consecutive gears, and the car finally settles on the rev limiter in 6th gear.
+
+![Time histories](docs/level1_time_histories.png)
+
+### Engineering observations
+
+- **The car is traction-limited up to about 64 km/h.** In 1st and 2nd gear the engine could deliver more force than the rear tyres can transmit, so lower ratios would not improve the launch; grip and rear load (Level 2) matter more.
+- **Top speed is set by the rev limiter, not by drag.** In 6th gear at 9000 rpm the available force still exceeds the resistance. Since both the analytical and simulated top speeds are fixed by the limiter, their agreement is expected; the force diagram is the stronger check of the model.
+- **An upshift (4th → 5th) happens about 0.03 s before the 75 m line.** In a real car each shift costs time, so the final drive ratio could be tuned to finish the Acceleration event in 4th gear.
 
 ## Assumptions and limitations
 

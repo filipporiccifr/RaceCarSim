@@ -39,7 +39,11 @@ for k = 1:n_gears
     F_k(rpm_k > pt.rpm_max) = NaN;                          % beyond the rev limiter
     F_gear(:,k) = F_k;
 end
-F_env = min(max(F_gear, [], 2), F_grip);    % best gear, limited by grip
+% Best gear, limited by grip. Note: min/max ignore NaN, so speeds where no
+% gear is available (all gears beyond the limiter) are set back to NaN.
+F_best = max(F_gear, [], 2);
+F_env  = min(F_best, F_grip);
+F_env(isnan(F_best)) = NaN;
 
 % Theoretical top speed: highest speed where available force >= resistance
 idx_ok   = find(F_env >= F_res);
@@ -66,9 +70,12 @@ grid on; ylabel('Gear [-]'); ylim([0.5 n_gears+0.5]); title('Gear');
 
 subplot(3,1,3);
 plot(t_rpm, rpm, 'LineWidth', 1.5); hold on;
-yline(pt.rpm_upshift, ':', 'Upshift');
+yline(pt.rpm_upshift, ':', 'Upshift', 'LabelVerticalAlignment', 'bottom');
 yline(pt.rpm_max, '--', 'Limiter');
 grid on; xlabel('Time [s]'); ylabel('Engine speed [rpm]'); title('Engine speed');
+
+docs_dir = fullfile(currentProject().RootFolder, 'docs');
+exportgraphics(gcf, fullfile(docs_dir, 'level1_time_histories.png'), 'Resolution', 150);
 
 %% Figure 2 - tractive force diagram (analytical envelope vs simulation)
 figure('Name', 'Tractive force diagram');
@@ -81,6 +88,7 @@ grid on; xlabel('Speed [km/h]'); ylabel('Force [N]');
 title('Tractive force: analytical envelope vs simulation');
 legend([compose('Gear %d', 1:n_gears), {'Traction limit', 'Resistance', 'Simulation'}], ...
        'Location', 'northeast');
+exportgraphics(gcf, fullfile(docs_dir, 'level1_force_diagram.png'), 'Resolution', 150);
 
 %% Local functions
 function [t, d] = getSignal(logs, name)
