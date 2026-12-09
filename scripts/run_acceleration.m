@@ -99,6 +99,11 @@ exportgraphics(gcf, fullfile(docs_dir, 'level2_force_diagram.png'), 'Resolution'
 %% Local functions
 function [t, d] = getSignal(logs, name)
 % Return time and data of a logged signal (first match if logged twice)
+if ~any(strcmp(logs.getElementNames, name))
+    error(['Signal ''%s'' is not logged. Name the line ''%s'' and enable ' ...
+           'logging on it (right-click -> Log Selected Signals).\n' ...
+           'Logged signals: %s'], name, name, strjoin(logs.getElementNames, ', '));
+end
 el = logs.getElement(name);
 if isa(el, 'Simulink.SimulationData.Dataset')
     el = el{1};

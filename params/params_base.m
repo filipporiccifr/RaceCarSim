@@ -55,4 +55,5 @@ drv.v_brake = 100/3.6;         % [m/s] speed at which braking starts (Inf = neve
 drv.v_stop  = 0.1;             % [m/s] simulation stops below this speed while braking
 
 %% Simulation
-sim_cfg.t_stop = 30;           % [s] simulation duration
+sim_cfg.t_stop  = 30;          % [s] simulation duration
+sim_cfg.Ts_ctrl = 1e-3;        % [s] sample time of the discrete logic (driver, gearbox)
