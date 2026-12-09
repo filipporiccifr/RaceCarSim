@@ -26,6 +26,13 @@ veh.aero_bal_f   = 0.45;  % [-]   fraction of downforce on the front axle
 veh.mu      = 1.5;    % [-]   longitudinal friction coefficient (slick, FS)
 veh.w_rear  = 0.55;   % [-]   static weight fraction on the rear (driven) axle
 
+%% Lateral dynamics (Level 3: linear single-track model)
+veh.a   = veh.L * veh.w_rear;        % [m] CG to front axle (derived from weight split)
+veh.b   = veh.L * (1 - veh.w_rear);  % [m] CG to rear axle
+veh.Iz  = 100;        % [kg*m^2] yaw moment of inertia, car + driver
+veh.Cf  = 45000;      % [N/rad]  front axle cornering stiffness (both tyres)
+veh.Cr  = 65000;      % [N/rad]  rear axle cornering stiffness (both tyres)
+
 %% Level 0 only: constant traction force (replaced by the Powertrain)
 veh.F_drive = 2500;   % [N]
 
@@ -53,6 +60,12 @@ brk.bias_f = 0.65;             % [-] fraction of brake force on the front axle
 %% Driver - scenario: full throttle, then full braking to a stop
 drv.v_brake = 100/3.6;         % [m/s] speed at which braking starts (Inf = never brake)
 drv.v_stop  = 0.1;             % [m/s] simulation stops below this speed while braking
+
+%% Lateral test scenario (Level 3: step steer at constant speed)
+lat.vx      = 20;              % [m/s] constant forward speed
+lat.delta   = 0.5*pi/180;      % [rad] road-wheel steer angle step (small: linear range)
+lat.t_step  = 0.5;             % [s]   time of the steering step
+lat.t_stop  = 3;               % [s]   simulation duration
 
 %% Simulation
 sim_cfg.t_stop  = 30;          % [s] simulation duration

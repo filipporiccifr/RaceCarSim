@@ -8,11 +8,13 @@ The reference vehicle is a generic Formula Student car powered by a restricted K
 
 ```
 RaceCarSim/
-├── models/        RaceCar.slx – Simulink model
+├── models/        RaceCar.slx – longitudinal vehicle model
+│                  Lateral_Harness.slx – test harness for the lateral dynamics
 ├── params/        params_base.m – all vehicle parameters (SI units)
 ├── scripts/       run_acceleration.m      – standing start, KPIs, tractive force diagram
 │                  run_braking.m           – braking 100-0 km/h, KPIs, axle loads
 │                  run_brake_bias_sweep.m  – braking distance vs brake bias
+│                  run_step_steer.m        – step steer at several speeds (lateral model)
 ├── tests/         automated validation checks
 ├── docs/          figures and documentation
 └── RaceCarSim.prj – MATLAB project (open this first)
@@ -34,13 +36,16 @@ Each script loads `params_base.m`, sets the scenario (e.g. `drv.v_brake = Inf` f
 | `Powertrain` | `v`, `F_grip`, `throttle` | `F_drive` | Gear shift logic, engine speed, torque map, rev limiter, wheel force, traction limit |
 | `Brakes` | `brake`, `v` | `F_brake`, `Fz_f`, `Fz_r`, `lim_axle` | Threshold braking with fixed brake bias, axle loads, limiting axle |
 | `Vehicle_Longitudinal` | `F_x = F_drive − F_brake` | `v` | Newton's second law, aerodynamic drag, rolling resistance |
+| `Vehicle_Lateral` | `delta`, `vx` | `vy`, `r`, `ay` | Linear single-track (bicycle) model: lateral and yaw equilibrium, with a separate linear tyre block (`TyreLateral`) that can be replaced by a non-linear tyre model |
+
+The lateral subsystem is developed and validated in its own test harness (`Lateral_Harness.slx`) before being integrated into the full vehicle model.
 
 ## Development levels
 
 - [x] **Level 0** – Longitudinal point-mass model with constant traction force. Validated against the analytical top speed.
 - [x] **Level 1** – Powertrain: KTM 690 torque map, 6-speed gearbox, shift logic with hysteresis, rev limiter, static traction limit. Validated against an analytical tractive force diagram.
 - [x] **Level 2** – Longitudinal load transfer, aerodynamic downforce, braking with brake bias. Validated against closed-form grip limits and the ideal brake distribution.
-- [ ] **Level 3** – Lateral dynamics: linear single-track (bicycle) model.
+- [x] **Level 3** – Lateral dynamics: linear single-track (bicycle) model. Validated against the exact analytical step response, steady-state yaw gain and eigenvalues.
 - [ ] **Level 4** – Integrated longitudinal and lateral model with a driver model.
 
 ## Validation
@@ -147,6 +152,39 @@ Deceleration drops from 2.06 g to about 1.3 g as speed and downforce decrease; t
 - **The V-shaped curve shows which axle limits the stop.** Below the optimum the rear axle is limiting, above it the front axle.
 - **A fixed bias cannot reach the ideal distribution.** The ideal front share changes with speed: downforce loads mostly the rear axle at high speed, while the strong deceleration moves load forwards. The best fixed bias stays 1.3 % above the ideal bound; this is why race cars have a driver-adjustable brake balance.
 
+### Level 3 – Lateral dynamics (single-track model)
+
+The bicycle model has two states, lateral velocity `vy` and yaw rate `r`:
+
+```
+m·(v̇y + vx·r) = Fyf + Fyr            αf = δ − (vy + a·r)/vx
+Iz·ṙ          = a·Fyf − b·Fyr        αr =   − (vy − b·r)/vx
+Fy = Cα·α  (linear tyre)
+```
+
+`run_step_steer.m` applies a 0.5° road-wheel steer step at constant speed in `Lateral_Harness.slx` and compares the simulation with three analytical references: the exact transient solution `x(t) = A⁻¹(e^{At} − I)·B·δ` (matrix exponential), the steady-state yaw gain `r/δ = vx / (L + K·vx²)`, and the natural frequency and damping from the eigenvalues of `A`.
+
+| vx [km/h] | r steady state, sim [deg/s] | r steady state, analytical [deg/s] | max transient error | ωn [rad/s] | ζ [-] |
+|---|---|---|---|---|---|
+| 36 | 3.178 | 3.178 | < 0.001 % | 50.1 | 1.02 |
+| 54 | 4.610 | 4.610 | < 0.001 % | 34.0 | 1.00 |
+| 72 | 5.874 | 5.874 | < 0.001 % | 26.1 | 0.98 |
+| 90 | 6.947 | 6.947 | < 0.001 % | 21.5 | 0.95 |
+| 108 | 7.822 | 7.822 | < 0.001 % | 18.5 | 0.92 |
+
+Understeer gradient: **0.24 deg/g**; characteristic speed: **215 km/h**.
+
+![Step steer response](docs/level3_step_response.png)
+
+![Yaw rate gain vs speed](docs/level3_yaw_gain.png)
+
+**Observations**
+
+- **The car is a mild understeerer.** Its yaw gain lies below the neutral-steer line `v/L` and the gap grows with speed.
+- **The characteristic speed (215 km/h) is well above the top speed (132 km/h).** Across the whole operating range the yaw response keeps increasing with speed, so the car stays responsive and predictable; the maximum yaw gain is never reached on track.
+- **Damping decreases with speed.** The response is overdamped at 36 km/h (ζ = 1.02) and shows a small overshoot at 108 km/h (ζ = 0.92), the classic behaviour of the single-track model.
+- **The simulation matches the exact solution of the linear model.** The remaining difference comes only from the solver tolerance, which confirms that the block diagram implements the equations of motion correctly.
+
 ## Assumptions and limitations
 
 - Point-mass vehicle: no pitch dynamics and no suspension. Longitudinal load transfer is quasi-static (Level 2).
@@ -158,6 +196,7 @@ Deceleration drops from 2.06 g to about 1.3 g as speed and downforce decrease; t
 - Instantaneous gear shifts, with no torque interruption. Constant driveline efficiency.
 - Rev limiter modelled as a hard on/off torque cut; zero-crossing detection is disabled on the limiter Switch block to avoid chattering, with a maximum solver step size of 1 ms.
 - Threshold braking: the driver modulates the pedal so that the first axle is exactly at its grip limit; wheel lock-up and the drop from static to sliding friction are not modelled.
+- Lateral model (Level 3): constant forward speed, linear tyres (valid only for small slip angles), no lateral load transfer, no roll, no aerodynamic effects on the lateral dynamics. Yaw inertia and cornering stiffnesses are representative values, not measured data.
 - Driver and gear-shift logic run as discrete-time logic at 1 kHz (zero-order hold on their inputs), as in a real ECU. Evaluating them in continuous time caused the variable-step solver to stall at the braking threshold.
 
 ## Roadmap
