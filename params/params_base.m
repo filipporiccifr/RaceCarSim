@@ -46,8 +46,13 @@ pt.eta        = 0.90;          % [-] driveline efficiency (gears + chain)
 pt.rpm_upshift   = 8800;       % [rpm] shift up above this speed
 pt.rpm_downshift = 4500;       % [rpm] shift down below this speed
 
-%% Driver
-drv.throttle = 1;              % [-] full throttle for the acceleration run
+%% Brakes (Level 2)
+brk.F_max  = 7000;             % [N] max total brake force the system can apply
+brk.bias_f = 0.65;             % [-] fraction of brake force on the front axle
+
+%% Driver - scenario: full throttle, then full braking to a stop
+drv.v_brake = 100/3.6;         % [m/s] speed at which braking starts (Inf = never brake)
+drv.v_stop  = 0.1;             % [m/s] simulation stops below this speed while braking
 
 %% Simulation
 sim_cfg.t_stop = 30;           % [s] simulation duration

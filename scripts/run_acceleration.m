@@ -6,7 +6,8 @@
 
 clear; clc; close all;
 
-params_base;                                    % load env, veh, pt, drv, sim_cfg
+params_base;                                    % load env, veh, pt, brk, drv, sim_cfg
+drv.v_brake = Inf;                              % scenario: never brake
 out  = sim('RaceCar', 'StopTime', num2str(sim_cfg.t_stop));
 logs = out.logsout;
 
