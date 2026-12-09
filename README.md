@@ -10,7 +10,9 @@ The reference vehicle is a generic Formula Student car powered by a restricted K
 RaceCarSim/
 ├── models/        RaceCar.slx – Simulink model
 ├── params/        params_base.m – all vehicle parameters (SI units)
-├── scripts/       run_acceleration.m – runs the simulation, KPIs and plots
+├── scripts/       run_acceleration.m      – standing start, KPIs, tractive force diagram
+│                  run_braking.m           – braking 100-0 km/h, KPIs, axle loads
+│                  run_brake_bias_sweep.m  – braking distance vs brake bias
 ├── tests/         automated validation checks
 ├── docs/          figures and documentation
 └── RaceCarSim.prj – MATLAB project (open this first)
@@ -19,24 +21,27 @@ RaceCarSim/
 ## How to run
 
 1. Open `RaceCarSim.prj` in MATLAB (tested with R2025b).
-2. Run `run_acceleration` in the Command Window.
+2. Run one of the scripts in `scripts/`, e.g. `run_acceleration` or `run_braking`.
 
-Parameters are loaded automatically by the model's `InitFcn` callback; no numeric values are hard-coded in the blocks.
+Each script loads `params_base.m`, sets the scenario (e.g. `drv.v_brake = Inf` for a pure acceleration run) and runs the model. No numeric values are hard-coded in the blocks; the model's `InitFcn` callback loads the parameters only if they are not already in the workspace, so scripts can override them before simulating.
 
 ## Model architecture
 
 | Subsystem | Inputs | Outputs | Content |
 |---|---|---|---|
-| `Powertrain` | `v` | `F_drive` | Gear shift logic, engine speed, torque map, rev limiter, wheel force, traction limit |
-| `Vehicle_Longitudinal` | `F_drive` | `v` | Newton's second law, aerodynamic drag, rolling resistance |
+| `Driver` | `v` | `throttle`, `brake` | Scenario logic: full throttle up to a target speed, then full braking to a stop (latched) |
+| `Tyre_Grip` | `v` | `F_grip` | Max tractive force at the rear axle, with longitudinal load transfer and downforce |
+| `Powertrain` | `v`, `F_grip`, `throttle` | `F_drive` | Gear shift logic, engine speed, torque map, rev limiter, wheel force, traction limit |
+| `Brakes` | `brake`, `v` | `F_brake`, `Fz_f`, `Fz_r`, `lim_axle` | Threshold braking with fixed brake bias, axle loads, limiting axle |
+| `Vehicle_Longitudinal` | `F_x = F_drive − F_brake` | `v` | Newton's second law, aerodynamic drag, rolling resistance |
 
 ## Development levels
 
 - [x] **Level 0** – Longitudinal point-mass model with constant traction force. Validated against the analytical top speed.
 - [x] **Level 1** – Powertrain: KTM 690 torque map, 6-speed gearbox, shift logic with hysteresis, rev limiter, static traction limit. Validated against an analytical tractive force diagram.
-- [ ] **Level 2** – Longitudinal load transfer, aerodynamic downforce, braking with brake bias.
+- [x] **Level 2** – Longitudinal load transfer, aerodynamic downforce, braking with brake bias. Validated against closed-form grip limits and the ideal brake distribution.
 - [ ] **Level 3** – Lateral dynamics: linear single-track (bicycle) model.
-- [ ] **Level 4** – Integrated model with a driver model.
+- [ ] **Level 4** – Integrated longitudinal and lateral model with a driver model.
 
 ## Validation
 
@@ -52,9 +57,9 @@ F_drive = ½·ρ·CdA·v_max² + Crr·m·g
 
 The simulated speed converges asymptotically to this value.
 
-### Level 1 – Powertrain and traction limit
+### Level 1 – Powertrain and static traction limit
 
-Standing start at full throttle (`run_acceleration.m`):
+Standing start at full throttle (`run_acceleration.m`), traction limited by the static rear axle load:
 
 | KPI | Result |
 |---|---|
@@ -66,27 +71,94 @@ Standing start at full throttle (`run_acceleration.m`):
 
 The analytical reference is a tractive force diagram built directly from the torque map, gear ratios and tyre grip. The simulated wheel force (red) lies on the envelope at every speed: on the traction limit in 1st and 2nd gear, then on the force curve of the engaged gear, jumping between curves at each upshift.
 
-![Tractive force diagram](docs/level1_force_diagram.png)
+![Tractive force diagram – Level 1](docs/level1_force_diagram.png)
 
 Speed, gear and engine speed during the run. Upshifts occur at 8800 rpm; after each upshift the engine speed drops by the ratio between consecutive gears, and the car finally settles on the rev limiter in 6th gear.
 
-![Time histories](docs/level1_time_histories.png)
+![Time histories – Level 1](docs/level1_time_histories.png)
 
-### Engineering observations
+**Observations**
 
-- **The car is traction-limited up to about 64 km/h.** In 1st and 2nd gear the engine could deliver more force than the rear tyres can transmit, so lower ratios would not improve the launch; grip and rear load (Level 2) matter more.
+- **The car is traction-limited up to about 64 km/h.** In 1st and 2nd gear the engine could deliver more force than the rear tyres can transmit on their static load.
 - **Top speed is set by the rev limiter, not by drag.** In 6th gear at 9000 rpm the available force still exceeds the resistance. Since both the analytical and simulated top speeds are fixed by the limiter, their agreement is expected; the force diagram is the stronger check of the model.
 - **An upshift (4th → 5th) happens about 0.03 s before the 75 m line.** In a real car each shift costs time, so the final drive ratio could be tuned to finish the Acceleration event in 4th gear.
 
+### Level 2 – Load transfer, downforce and braking
+
+#### Traction limit
+
+Under acceleration the rear axle load grows with load transfer, `Fz_r = W_r + D_r + (h/L)·m·a`, which in turn raises the traction limit. Instead of breaking this algebraic loop with a delay, the limit is solved in closed form from `F = μ·Fz_r` and `m·a = F − F_res`:
+
+```
+F_grip = μ·(W_r + D_r − (h/L)·F_res) / (1 − μ·h/L)
+```
+
+The `1 − μ·h/L` term captures the "cascade" effect: more drive force loads the rear axle, which allows more drive force.
+
+| KPI | Level 1 | Level 2 |
+|---|---|---|
+| 0–100 km/h | 4.32 s | **3.75 s** |
+| 75 m (FS Acceleration event) | 4.58 s | **4.19 s**, 104.9 km/h at the line |
+| Traction limit at standstill | 2266 N | **3193 N** |
+| Top speed | 132.3 km/h | 132.3 km/h (rev limiter) |
+
+![Tractive force diagram – Level 2](docs/level2_force_diagram.png)
+
+#### Braking from 100 km/h
+
+The driver brakes at the threshold of the first axle reaching its grip limit (threshold braking, no ABS in Formula Student) with a fixed brake bias. Load transfer moves load to the front axle; the axle limits are again solved in closed form:
+
+```
+front axle limiting:  F = μ·(Fz_f0 + (h/L)·F_res) / (bias − μ·h/L)
+rear axle limiting:   F = μ·(Fz_r0 − (h/L)·F_res) / (1 − bias + μ·h/L)
+```
+
+The analytical lower bound is the braking distance with an ideal (variable) brake distribution, where both axles are at their limit at all times and `m·d = μ·(m·g + D) + F_res`.
+
+| KPI (bias 65 % front, `run_braking.m`) | Result |
+|---|---|
+| Braking distance 100–0 km/h | 23.90 m |
+| Ideal-bias lower bound | 20.02 m (+19.4 %) |
+| Braking time | 1.86 s |
+| Peak deceleration | 2.06 g |
+| Limiting axle | rear, 100 % of braking time |
+
+Deceleration drops from 2.06 g to about 1.3 g as speed and downforce decrease; the front axle load grows and the rear axle load drops accordingly.
+
+![Braking from 100 km/h](docs/level2_braking.png)
+
+#### Optimal brake bias
+
+`run_brake_bias_sweep.m` repeats the manoeuvre for a front brake bias between 60 % and 85 %:
+
+| Result | Value |
+|---|---|
+| Optimal front bias | 76 % |
+| Shortest braking distance | 20.27 m |
+| Ideal-bias lower bound | 20.02 m (+1.3 %) |
+
+![Brake bias sweep](docs/level2_bias_sweep.png)
+
+**Observations**
+
+- **Load transfer and downforce improve the launch by 0.57 s on 0–100 km/h.** The traction limit at standstill rises by about 40 %, so the car is now traction-limited only in 1st gear, between about 18 and 45 km/h; from 2nd gear onwards it is engine-limited.
+- **Below about 18 km/h the launch is limited by the engine, not by grip.** At low engine speed the torque map (held at 40 Nm below 2500 rpm to represent clutch slip) gives less force than the tyres could transmit. A higher launch rpm, i.e. a launch control strategy, would be the next improvement.
+- **A 65 % front bias is far from optimal for this car.** The rear axle locks first during the whole stop; moving the bias to 76 % front shortens the braking distance by 3.6 m (−15 %).
+- **The V-shaped curve shows which axle limits the stop.** Below the optimum the rear axle is limiting, above it the front axle.
+- **A fixed bias cannot reach the ideal distribution.** The ideal front share changes with speed: downforce loads mostly the rear axle at high speed, while the strong deceleration moves load forwards. The best fixed bias stays 1.3 % above the ideal bound; this is why race cars have a driver-adjustable brake balance.
+
 ## Assumptions and limitations
 
-- Point-mass vehicle: no pitch, no suspension, no load transfer (Level 1).
-- Traction limit based on the static rear axle load only.
+- Point-mass vehicle: no pitch dynamics and no suspension. Longitudinal load transfer is quasi-static (Level 2).
+- Aerodynamic drag acts at the centre of gravity; downforce is split between axles with a constant aero balance.
+- Rolling resistance does not increase with downforce.
+- Constant tyre friction coefficient, independent of vertical load; no tyre slip dynamics.
 - Representative engine torque curve, scaled to published Formula Student data for a restricted KTM 690; not measured dyno data.
 - Below the lowest breakpoint of the torque map (2500 rpm) the torque is held constant, as a simple representation of clutch slip at launch.
-- Instantaneous gear shifts, with no torque interruption.
-- Constant driveline efficiency.
+- Instantaneous gear shifts, with no torque interruption. Constant driveline efficiency.
 - Rev limiter modelled as a hard on/off torque cut; zero-crossing detection is disabled on the limiter Switch block to avoid chattering, with a maximum solver step size of 1 ms.
+- Threshold braking: the driver modulates the pedal so that the first axle is exactly at its grip limit; wheel lock-up and the drop from static to sliding friction are not modelled.
+- Driver and gear-shift logic run as discrete-time logic at 1 kHz (zero-order hold on their inputs), as in a real ECU. Evaluating them in continuous time caused the variable-step solver to stall at the braking threshold.
 
 ## Roadmap
 
