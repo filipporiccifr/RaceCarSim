@@ -14,7 +14,15 @@ veh.CdA     = 1.2;    % [m^2] drag coefficient x frontal area (with wings)
 veh.Crr     = 0.015;  % [-]   rolling resistance coefficient
 veh.r_wheel = 0.229;  % [m]   loaded tyre radius (18x6-10 tyre on 10" rim)
 
-%% Tyres / traction (Level 1: static rear load only)
+%% Geometry (Level 2: load transfer)
+veh.L       = 1.53;   % [m]   wheelbase (FS rules: min. 1525 mm)
+veh.h_cg    = 0.30;   % [m]   centre of gravity height, car + driver
+
+%% Aerodynamics (Level 2: downforce)
+veh.ClA          = 3.0;   % [m^2] lift (downforce) coefficient x frontal area
+veh.aero_bal_f   = 0.45;  % [-]   fraction of downforce on the front axle
+
+%% Tyres / traction
 veh.mu      = 1.5;    % [-]   longitudinal friction coefficient (slick, FS)
 veh.w_rear  = 0.55;   % [-]   static weight fraction on the rear (driven) axle
 

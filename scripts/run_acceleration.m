@@ -1,4 +1,4 @@
-%% run_acceleration.m - Level 1: acceleration run with powertrain
+%% run_acceleration.m - Acceleration run (Level 2: load transfer + downforce)
 % Simulates a full-throttle standing start, computes the key performance
 % indicators (0-100 km/h, 75 m Formula Student acceleration event, top
 % speed) and validates the result against an analytical tractive-force
@@ -26,7 +26,12 @@ v_max_sim = max(v);                             % [m/s]
 %% Analytical reference: tractive force envelope and top speed
 v_ref  = linspace(0.1, 45, 4000)';                          % [m/s]
 F_res  = 0.5*env.rho*veh.CdA*v_ref.^2 + veh.Crr*veh.m*env.g; % [N] resistances
-F_grip = veh.mu * veh.m * env.g * veh.w_rear;               % [N] traction limit
+% Traction limit with longitudinal load transfer and downforce (same
+% closed-form expression as the Tyre_Grip subsystem, see README)
+k_lt   = veh.h_cg / veh.L;                                   % [-]
+W_r    = veh.m * env.g * veh.w_rear;                         % [N] static rear load
+D_r    = 0.5*env.rho*veh.ClA*v_ref.^2 * (1 - veh.aero_bal_f); % [N] rear downforce
+F_grip = veh.mu * (W_r + D_r - F_res*k_lt) / (1 - veh.mu*k_lt); % [N]
 
 n_gears = numel(pt.i_gear);
 F_gear  = nan(numel(v_ref), n_gears);                       % [N] force per gear
@@ -54,7 +59,7 @@ fprintf('0-100 km/h time          : %6.2f s\n', t_0_100);
 fprintf('75 m acceleration time   : %6.2f s (%.1f km/h at the line)\n', t_75m, v_75m*3.6);
 fprintf('Theoretical top speed    : %6.1f km/h\n', v_max_th*3.6);
 fprintf('Simulated top speed      : %6.1f km/h (error %.2f %%)\n', v_max_sim*3.6, err_pct);
-fprintf('Traction limit (static)  : %6.0f N\n', F_grip);
+fprintf('Traction limit at 0 km/h : %6.0f N\n', F_grip(1));
 
 %% Figure 1 - time histories
 figure('Name', 'Acceleration run - time histories');
@@ -75,12 +80,12 @@ yline(pt.rpm_max, '--', 'Limiter');
 grid on; xlabel('Time [s]'); ylabel('Engine speed [rpm]'); title('Engine speed');
 
 docs_dir = fullfile(currentProject().RootFolder, 'docs');
-exportgraphics(gcf, fullfile(docs_dir, 'level1_time_histories.png'), 'Resolution', 150);
+exportgraphics(gcf, fullfile(docs_dir, 'level2_time_histories.png'), 'Resolution', 150);
 
 %% Figure 2 - tractive force diagram (analytical envelope vs simulation)
 figure('Name', 'Tractive force diagram');
 plot(v_ref*3.6, F_gear, 'LineWidth', 1); hold on;
-yline(F_grip, 'k--', 'Traction limit');
+plot(v_ref*3.6, F_grip, 'k--', 'LineWidth', 1.2);
 plot(v_ref*3.6, F_res, 'k', 'LineWidth', 1.5);
 v_at_F = interp1(t_v, v, t_F);                          % simulated speed at F samples
 plot(v_at_F*3.6, F_dr, 'r.', 'MarkerSize', 6);
@@ -88,7 +93,7 @@ grid on; xlabel('Speed [km/h]'); ylabel('Force [N]');
 title('Tractive force: analytical envelope vs simulation');
 legend([compose('Gear %d', 1:n_gears), {'Traction limit', 'Resistance', 'Simulation'}], ...
        'Location', 'northeast');
-exportgraphics(gcf, fullfile(docs_dir, 'level1_force_diagram.png'), 'Resolution', 150);
+exportgraphics(gcf, fullfile(docs_dir, 'level2_force_diagram.png'), 'Resolution', 150);
 
 %% Local functions
 function [t, d] = getSignal(logs, name)
