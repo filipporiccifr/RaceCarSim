@@ -1,8 +1,29 @@
-# RaceCarSim
+# RaceCarSim – Modular Simulink model of a Formula Student car
 
-A modular Simulink model of a Formula Student race car, built step by step from a simple point-mass model towards a more complete vehicle dynamics simulation. Each level adds one physical module and is validated against an analytical reference before moving on.
+A vehicle dynamics model built step by step in MATLAB/Simulink, from a point mass to a car with powertrain, load transfer, aerodynamics, brakes and lateral dynamics. **Every module is validated against an independent analytical solution before the next one is added.**
 
-The reference vehicle is a generic Formula Student car powered by a restricted KTM 690 single-cylinder engine.
+Reference vehicle: generic Formula Student car, 280 kg with driver, restricted KTM 690 single-cylinder engine.
+
+## Key results
+
+| | Result | Validation |
+|---|---|---|
+| **Acceleration** | 0–100 km/h in 3.75 s, FS 75 m event in 4.19 s | Simulated wheel force lies on the analytical tractive force envelope |
+| **Braking** | 100–0 km/h in 23.9 m (65 % front bias) → **20.3 m with the optimal 76 % bias (−15 %)** | Within 1.3 % of the ideal brake distribution lower bound |
+| **Handling** | Mild understeer (0.24 deg/g), characteristic speed 215 km/h | Step steer matches the exact analytical solution at 5 speeds |
+
+![Model architecture](docs/architecture.png)
+
+*Top level of `RaceCar.slx`: driver, tyre grip, powertrain and brakes produce the total longitudinal force acting on the vehicle; the speed is fed back to every module.*
+
+### Skills demonstrated
+
+- Physical modelling in Simulink with a modular, interface-driven architecture (one subsystem per physical domain)
+- Closed-form solutions to avoid algebraic loops (load-transfer-dependent traction and braking limits)
+- Hybrid continuous/discrete modelling: discrete-time logic for driver and gearbox, zero-crossing handling at the rev limiter
+- Verification against analytical references: tractive force diagram, ideal brake distribution, matrix-exponential step response, eigenvalue analysis
+- Parameter studies driven by scripts (brake bias sweep) and reproducible figures
+- Version control with Git and MATLAB Projects
 
 ## Repository structure
 
@@ -15,7 +36,6 @@ RaceCarSim/
 │                  run_braking.m           – braking 100-0 km/h, KPIs, axle loads
 │                  run_brake_bias_sweep.m  – braking distance vs brake bias
 │                  run_step_steer.m        – step steer at several speeds (lateral model)
-├── tests/         automated validation checks
 ├── docs/          figures and documentation
 └── RaceCarSim.prj – MATLAB project (open this first)
 ```
@@ -38,7 +58,9 @@ Each script loads `params_base.m`, sets the scenario (e.g. `drv.v_brake = Inf` f
 | `Vehicle_Longitudinal` | `F_x = F_drive − F_brake` | `v` | Newton's second law, aerodynamic drag, rolling resistance |
 | `Vehicle_Lateral` | `delta`, `vx` | `vy`, `r`, `ay` | Linear single-track (bicycle) model: lateral and yaw equilibrium, with a separate linear tyre block (`TyreLateral`) that can be replaced by a non-linear tyre model |
 
-The lateral subsystem is developed and validated in its own test harness (`Lateral_Harness.slx`) before being integrated into the full vehicle model.
+The lateral subsystem is developed and validated in its own test harness (`Lateral_Harness.slx`) before being integrated into the full vehicle model. The tyre model is kept in a separate block, so the linear tyre can later be replaced by a non-linear one without changing the equations of motion.
+
+![Vehicle_Lateral subsystem](docs/vehicle_lateral.png)
 
 ## Development levels
 
@@ -201,8 +223,15 @@ Understeer gradient: **0.24 deg/g**; characteristic speed: **215 km/h**.
 
 ## Roadmap
 
+- Integration of the lateral model into `RaceCar.slx` (combined longitudinal and lateral dynamics)
+- Automated regression tests with the MATLAB unit test framework
+- Launch control strategy (the launch below 18 km/h is engine-limited)
 - Pacejka tyre model with wheel rotational dynamics and longitudinal slip
 - Four-wheel model with lateral load transfer
 - Suspension (quarter-car, then 7-DOF ride model)
 - Track and path following for lap time simulation
 - Driver-in-the-loop with a physical steering wheel and pedals
+
+## Author
+
+Filippo Ricci – M.Sc. Mechanical Engineering (Aarhus University), former Head of Cockpit at Scuderia Tor Vergata (Formula Student).
